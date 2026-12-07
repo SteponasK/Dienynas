@@ -43,23 +43,27 @@ export function Table({ head, rows, actions, empty = 'Įrašų nėra', onRowClic
   )
 }
 
-// Forma su patikra (kaip sekų diagramose): tuščia / neteisinga forma -> klaidos pranešimas.
-// validate(values) gali grąžinti papildomą klaidos tekstą.
-export function Form({ fields, initial = {}, submitLabel = 'Išsaugoti', submitIcon = 'check', onSubmit, onCancel, validate, extraActions, narrow }) {
+// Forma. Patikrą atlieka sistema (serveris), kaip sekų diagramose: jei forma tuščia ar neteisinga,
+// serveris grąžina klaidos pranešimą, kuris parodomas po laukais.
+export function Form({ fields, initial = {}, submitLabel = 'Išsaugoti', submitIcon = 'check', onSubmit, onCancel, extraActions, narrow }) {
   const [values, setValues] = useState(() => Object.fromEntries(fields.map((f) => [f.name, initial[f.name] ?? ''])))
   const [error, setError] = useState(null)
   const [touched, setTouched] = useState(false)
+  const [busy, setBusy] = useState(false)
   const set = (name, v) => setValues((s) => ({ ...s, [name]: v }))
 
-  const submit = (e) => {
+  const submit = async (e) => {
     e.preventDefault()
     setTouched(true)
-    const empty = fields.filter((f) => !f.optional && !String(values[f.name] ?? '').trim())
-    if (empty.length) return setError(`Forma neužpildyta: ${empty.map((f) => f.label).join(', ')}`)
-    const custom = validate?.(values)
-    if (custom) return setError(custom)
-    setError(null)
-    onSubmit(values)
+    setBusy(true)
+    try {
+      await onSubmit(values)
+      setError(null)
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setBusy(false)
+    }
   }
 
   const invalid = (f) => touched && !f.optional && !String(values[f.name] ?? '').trim()
@@ -96,7 +100,7 @@ export function Form({ fields, initial = {}, submitLabel = 'Išsaugoti', submitI
         </div>
       )}
       <div className="form-actions">
-        <button type="submit" className="primary"><Icon name={submitIcon} size={16} />{submitLabel}</button>
+        <button type="submit" className="primary" disabled={busy}><Icon name={submitIcon} size={16} />{submitLabel}</button>
         {onCancel && <button type="button" className="ghost" onClick={onCancel}>Atšaukti</button>}
         {extraActions}
       </div>
@@ -104,14 +108,12 @@ export function Form({ fields, initial = {}, submitLabel = 'Išsaugoti', submitI
   )
 }
 
-// «boundary» Patvirtinimo langas – naudojamas visuose trynimo PA.
 export function ConfirmDialog({ text, onYes, onNo }) {
   return (
     <div className="modal-backdrop" onClick={onNo}>
       <div className="modal" role="dialog" aria-modal="true" aria-labelledby="confirm-title" onClick={(e) => e.stopPropagation()}>
         <div className="modal-icon"><Icon name="trash" size={22} /></div>
         <h2 id="confirm-title">Patvirtinimo langas</h2>
-        <span className="stereo">«boundary» Patvirtinimo langas</span>
         <p>{text}</p>
         <p className="muted small">Šio veiksmo atšaukti nebus galima.</p>
         <div className="modal-actions">
@@ -124,7 +126,7 @@ export function ConfirmDialog({ text, onYes, onNo }) {
 }
 
 export function Badge({ children }) {
-  const cls = { Patvirtinta: 'ok', Atmesta: 'bad', 'Laukia patvirtinimo': 'wait', Aktyvus: 'ok', Neaktyvus: 'bad', Administratorius: 'violet', Mokytojas: 'sky', Mokinys: 'amber' }[children] || ''
+  const cls = { Patvirtinta: 'ok', Atmesta: 'bad', 'Laukia patvirtinimo': 'wait', Aktyvus: 'ok', Neaktyvus: 'bad', Administratorius: 'violet', Mokytojas: 'sky', Mokinys: 'amber', Globėjas: 'emerald' }[children] || ''
   return <span className={`badge ${cls}`}>{children}</span>
 }
 
@@ -168,7 +170,6 @@ export function Toolbar({ children }) {
 }
 
 export const today = () => new Date().toISOString().slice(0, 10)
-export const nextId = (arr) => Math.max(0, ...arr.map((x) => x.id)) + 1
 export const fullName = (u) => (u ? `${u.vardas} ${u.pavarde}` : '—')
 const MENESIAI = ['saus.', 'vas.', 'kov.', 'bal.', 'geg.', 'birž.', 'liep.', 'rugp.', 'rugs.', 'spal.', 'lapkr.', 'gruod.']
 export const fmtDate = (s) => {
@@ -177,12 +178,23 @@ export const fmtDate = (s) => {
   return `${MENESIAI[m - 1]} ${d} d.`
 }
 
-// ISO savaitės raktas – PA „Kurti pažymį“ patikrai (ne daugiau vieno pažymio per savaitę tam dalykui).
-export function weekKey(dateStr) {
-  const d = new Date(dateStr + 'T00:00:00')
-  const day = (d.getDay() + 6) % 7
-  d.setDate(d.getDate() - day + 3)
-  const firstThu = new Date(d.getFullYear(), 0, 4)
-  const week = 1 + Math.round(((d - firstThu) / 86400000 - 3 + ((firstThu.getDay() + 6) % 7)) / 7)
-  return `${d.getFullYear()}-W${week}`
+export const fmtAvg = (n) => n.toFixed(2).replace('.', ',')
+
+export const EditBtn = ({ onClick, label = 'Redaguoti' }) => (
+  <button onClick={onClick}><Icon name="edit" size={15} />{label}</button>
+)
+export const DeleteBtn = ({ onClick, disabled, title }) => (
+  <button className="danger" onClick={onClick} disabled={disabled} title={title}><Icon name="trash" size={15} />Šalinti</button>
+)
+
+// Lango duomenų būsena: kol sistema nepateikė lango duomenų arba grąžino klaidą.
+export function Busena({ klaida, go, back }) {
+  if (!klaida) return <div className="card empty-state small"><p className="muted">Kraunama…</p></div>
+  return (
+    <div className="card empty-state">
+      <Icon name="alert" size={28} />
+      <p>{klaida}</p>
+      {back && <button onClick={() => go(back)}>Grįžti</button>}
+    </div>
+  )
 }
