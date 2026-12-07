@@ -1,5 +1,6 @@
-# Duomenų bazė ir testinis el. pašto serveris lokaliam paleidimui.
+# Visa sistema viena komanda: docker compose up --build
 services:
+  # Duomenų bazė (PostgreSQL)
   db:
     image: postgres:17
     environment:
@@ -7,16 +8,50 @@ services:
       POSTGRES_PASSWORD: dienynas
       POSTGRES_DB: dienynas
     ports:
-      - "127.0.0.1:5433:5432"
+      - "127.0.0.1:47114:5432"
     volumes:
       - dienynas-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dienynas"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
 
-  # „El. pašto serveris“: priima sistemos siunčiamus laiškus (SMTP 1026) ir rodo juos naršyklėje http://localhost:8026
+  # „El. pašto serveris“: priima sistemos siunčiamus laiškus (SMTP) ir rodo juos naršyklėje http://localhost:47112
   pastas:
     image: axllent/mailpit
     ports:
-      - "127.0.0.1:1026:1025"
-      - "127.0.0.1:8026:8025"
+      - "127.0.0.1:47113:1025"
+      - "127.0.0.1:47112:8025"
+
+  # Express serveris (valdikliai ir modeliai). Pirmą kartą pats sukuria lenteles ir testinius duomenis.
+  serveris:
+    build: ./server
+    environment:
+      DATABASE_URL: postgres://dienynas:dienynas@db:5432/dienynas
+      SMTP_HOST: pastas
+      SMTP_PORT: 1025
+      KLIENTO_URL: http://localhost:47110
+    ports:
+      - "127.0.0.1:47111:47111"
+    volumes:
+      - dienynas-priedai:/app/priedai
+    depends_on:
+      db:
+        condition: service_healthy
+      pastas:
+        condition: service_started
+
+  # React klientas (langai ir formos)
+  klientas:
+    build: ./client
+    environment:
+      API_URL: http://serveris:47111
+    ports:
+      - "127.0.0.1:47110:47110"
+    depends_on:
+      - serveris
 
 volumes:
   dienynas-db:
+  dienynas-priedai:

@@ -13,7 +13,9 @@ export const TvarkarascioValdiklis = {
       const savos = new Set((await Promise.all(ids.map((id) => Mokinys.rastiPagalId(id)))).map((m) => m.klase))
       klases = klases.filter((k) => savos.has(k))
     }
-    const klase = klases.includes(req.query.klase) ? req.query.klase : klases[0]
+    // Nepasirinkus klasės, mokytojui rodoma pirmoji klasė, kuriai jis veda pamokas.
+    const sava = req.naudotojas.tipas === 'Mokytojas' ? (await PamokosSesija.visos()).find((s) => s.mokytojasId === req.naudotojas.id)?.klase : null
+    const klase = klases.includes(req.query.klase) ? req.query.klase : (sava ?? klases[0])
     const grupe = klase && (await AkademineGrupe.rastiPagalKoda(klase))
     if (!grupe) return res.json({ klases, klase: null, pamokos: [] })
     res.json({ klases, klase, pamokos: await PamokosSesija.grupes(grupe.id) })
