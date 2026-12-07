@@ -1,0 +1,22 @@
+# Duomenų bazė ir testinis el. pašto serveris lokaliam paleidimui.
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: dienynas
+      POSTGRES_PASSWORD: dienynas
+      POSTGRES_DB: dienynas
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - dienynas-db:/var/lib/postgresql/data
+
+  # „El. pašto serveris“: priima sistemos siunčiamus laiškus (SMTP 1026) ir rodo juos naršyklėje http://localhost:8026
+  pastas:
+    image: axllent/mailpit
+    ports:
+      - "127.0.0.1:1026:1025"
+      - "127.0.0.1:8026:8025"
+
+volumes:
+  dienynas-db:

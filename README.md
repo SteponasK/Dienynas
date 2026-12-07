@@ -1,114 +1,82 @@
 # Elektroninis dienynas
 
-Elektroninio dienyno grafinės sąsajos prototipas (React + Vite). Veikia naršyklėje, serverio ir duomenų bazės nereikia: duomenys testiniai ir saugomi naršyklėje (localStorage).
+Mokyklos elektroninio dienyno informacinė sistema (KTU P170B114 „Informacinių sistemų pagrindai“). Realizuota PERN technologijomis: PostgreSQL, Express, React, Node.js.
 
 ## Paleidimas
 
-### 1. Įsidiek Node.js (vieną kartą)
+Reikia [Node.js 20+](https://nodejs.org) ir [Docker](https://www.docker.com/products/docker-desktop/).
 
-Parsisiųsk ir įdiek **Node.js LTS** (20 ar naujesnę versiją): https://nodejs.org
+```bash
+docker compose up -d
+```
 
-- **Windows:** paleisk `.msi` diegimo failą, viską palik pagal nutylėjimą.
-- **Linux (Ubuntu/Debian):**
-  ```bash
-  curl -fsSL https://deb.nodesource.com/setup_lts.x | sudo -E bash -
-  sudo apt install -y nodejs
-  ```
-
-Patikrink: `node -v` turi parodyti `v20` ar daugiau.
-
-### 2. Paleisk
-
-**Paprasčiausia:**
-- **Windows:** du kartus spausk `start.bat`.
-- **Linux:** terminale projekto aplanke paleisk `./start.sh`.
-
-Programa atsidarys naršyklėje adresu http://localhost:5173. Sustabdyti: terminale `Ctrl+C`.
-
-**Arba rankiniu būdu** (veikia abiejose sistemose):
 ```bash
 npm install
+```
+
+```bash
 npm run dev
 ```
 
-### Kaip sukompiliuoti (nebūtina)
+- Sistema: http://localhost:5173
+- El. pašto serveris (gauti laiškai): http://localhost:8026
 
-```bash
-npm install
-npm run build
-npm run preview
-```
+Arba vienu veiksmu: `./start.sh` (Linux, macOS) arba `start.bat` (Windows).
 
-`npm run build` sudeda paruoštą svetainę į `dist/` aplanką, `npm run preview` ją parodo adresu http://localhost:4173.
+Pirmą kartą paleidus, serveris pats sukuria lenteles ir įrašo testinius duomenis. Atstatyti testinius duomenis: `npm run db:reset`.
 
-## Demo paskyros
+Be Docker galima naudoti savo PostgreSQL ir SMTP serverį – adresai nurodomi aplinkos kintamaisiais `DATABASE_URL`, `SMTP_HOST`, `SMTP_PORT` (žr. `server/src/config.js`).
+
+## Testinės paskyros
 
 Visų paskyrų slaptažodis: `demo`.
 
 | El. paštas | Rolė |
 |---|---|
 | admin@mokykla.lt | Administratorius |
-| jonas@mokykla.lt | Mokytojas |
-| ona@mokykla.lt | Mokinys |
+| jonas@mokykla.lt | Mokytojas (7a klasės vadovas; Matematika, Fizika) |
+| laura@mokykla.lt | Mokytoja (Lietuvių k., Anglų k., Istorija) |
+| ona@mokykla.lt | Mokinė (7a) |
+| rasa@mokykla.lt | Globėja (Onos mama) |
 
-Jei pristatant duomenys susimaišė, prisijungimo lange spausk **„Atstatyti demo duomenis“**.
+## Architektūra
 
-## Pristatymo gidas
+Kodas suskirstytas taip pat, kaip ataskaitos sistemos architektūros diagramoje (MVC): keturios posistemės su valdikliais ir langais bei atskiras modelių paketas.
 
-Kiekvienas langas ar forma yra «boundary» klasė iš navigavimo plano. Klasės pavadinimas rodomas prie lango antraštės. Realizuoti visi 23 panaudojimo atvejai su patikromis iš sekų diagramų (tuščia forma, neteisingi duomenys, adresatas neegzistuoja ir t. t.).
+| Diagramoje | Kode |
+|---|---|
+| Naudotojų posistemė: Naudotojų, Pašto, Tvarkaraščio valdikliai | `server/src/posistemes/naudotoju/` |
+| Mokinių posistemė: Soc. veiklos valdiklis | `server/src/posistemes/mokiniu/` |
+| Mokytojų posistemė: Namų darbų, Pažymių valdikliai | `server/src/posistemes/mokytoju/` |
+| Sistemos valdymo posistemė: Pamokos valdiklis | `server/src/posistemes/sistemosValdymo/` |
+| Posistemių langai ir formos («boundary») | `client/src/posistemes/<posistemė>/langai/` |
+| Modeliai («entity») ir išvardijimai | `server/src/modeliai/` |
+| Duomenų bazės schema | `server/sql/schema.sql` |
+| Išorinis aktorius „El. pašto serveris“ | `server/src/pastoServeris.js` (SMTP) |
+| Išorinis aktorius „Plagiato tikrinimo sistema“ | `server/src/plagiatoSistema.js` |
 
-### Navigavimo planas
+Užklausos kelias: langas → `client/src/api.js` → `server/src/marsrutai.js` → valdiklis → modelis → PostgreSQL. Formų patikrą atlieka valdikliai (kaip sekų diagramose), o langas tik parodo sistemos grąžintą pranešimą arba klaidos pranešimą.
 
-Navigacijos ryšiai (`↔` reiškia, kad pereiti galima abiem kryptimis):
+## Panaudojimo atvejai
 
-```
-Prisijungimo langas        → Pagrindinis langas   (Atsijungti: Pagrindinis → Prisijungimo langas)
-Pagrindinis langas         ↔ Naudotojų langas (tik admin)
-                           ↔ Pažymių langas
-                           ↔ El. pašto langas
-                           ↔ Tvarkaraščio langas
-                           ↔ Soc. veiklos langas
-                           ↔ Namų darbų langas
-                           ↔ Slaptažodžio keitimo forma
-Naudotojų langas           ↔ Naudotojo registravimo forma
-                           ↔ Naudotojo redagavimo forma
-                           ↔ Patvirtinimo langas
-Pažymių langas             ↔ Pažymių forma
-                           ↔ Patvirtinimo langas
-El. pašto langas           ↔ El. pašto forma
-Tvarkaraščio langas        ↔ Tvarkaraščio forma
-                           ↔ Pamokos forma
-Pamokos forma              ↔ Patvirtinimo langas
-Soc. veiklos langas        ↔ Soc. veiklos forma
-                           ↔ Patvirtinimo langas
-Namų darbų langas          ↔ Namų darbų forma
-                           ↔ Patvirtinimo langas
-Slaptažodžio keitimo forma → Naujo slaptažodžio forma → Pagrindinis langas
-```
-
-## Panaudojimo atvejai → kaip parodyti prototipe
-
-| PA | Rolė | Kelias |
+| PA | Rolė | Kaip parodyti |
 |---|---|---|
-| Prisijungti | visi | Prisijungimo langas. Įvedus blogus duomenis rodoma klaida |
-| Peržiūrėti paštą | visi | El. paštas → paspausti laišką → „+ Naujas laiškas“ arba „Atsakyti“. Neegzistuojantis adresatas → klaida |
-| Keisti slaptažodį paštu | visi | Keisti slaptažodį → Siųsti nuorodą → Atidaryti nuorodą → Naujo slaptažodžio forma |
-| Peržiūrėti tvarkaraštį / pažymius / soc. veiklas / namų darbus | visi | Atitinkama plytelė Pagrindiniame lange. Mokinys mato tik savo duomenis |
-| Kurti / redaguoti / trinti pažymį | mokytojas | Pažymiai → „+ Įrašyti pažymį“ / Redaguoti / Šalinti → Patvirtinimo langas. Antras to paties dalyko pažymys per savaitę → klaida |
-| Patvirtinti soc. veiklą | mokytojas | Soc. veikla → Peržiūrėti / tvirtinti → Patvirtinti arba Atmesti |
-| Kurti / redaguoti / trinti namų darbus | mokytojas | Namų darbai → „+ Nauji“ / Redaguoti / Šalinti |
-| Kurti / redaguoti / trinti soc. veiklą | mokinys | Soc. veikla → „+ Nauja“ / Redaguoti / Šalinti |
-| Registruoti / redaguoti / trinti naudotoją | admin | Naudotojai → „+ Registruoti“ / Redaguoti / Šalinti |
-| Kurti / redaguoti / trinti pamoką | admin | Tvarkaraštis → „+ Nauja pamoka“ / paspausti pamoką → Išsaugoti arba „Šalinti pamoką“ |
-| Tvarkaraščio generavimas | admin | Tvarkaraštis → Generuoti tvarkaraštį |
+| Prisijungti | visi | Prisijungimo langas; blogi duomenys → klaidos pranešimas |
+| Peržiūrėti paštą / žinutes, siųsti žinutes | visi | El. paštas → „Naujas laiškas“; neegzistuojantis adresatas → klaida; laiškas matomas ir el. pašto serveryje |
+| Keisti slaptažodį paštu | visi | Keisti slaptažodį → Siųsti nuorodą → nuoroda iš laiško (http://localhost:8026) → naujas slaptažodis |
+| Peržiūrėti tvarkaraštį / pažymius / soc. veiklas / namų darbus | visi | Pagrindinio lango plytelės; mokinys ir globėjas mato tik savo duomenis |
+| Kurti / redaguoti / trinti pažymį | mokytojas | Pažymiai → „Įrašyti pažymį“ / Redaguoti / Šalinti; antras to paties dalyko pažymys per savaitę → klaida |
+| Patvirtinti soc. veiklą | mokytojas (klasės vadovas) | Soc. veikla → Peržiūrėti / tvirtinti → Patvirtinti arba Atmesti |
+| Kurti / redaguoti / trinti namų darbus | mokytojas | Namų darbai → „Nauji namų darbai“ / Redaguoti / Šalinti |
+| Namų darbų plagiato tikrinimas | mokytojas | Namų darbai → Redaguoti → Įkelti darbus (.txt) → Tikrinti plagiatą |
+| Kurti / redaguoti / trinti soc. veiklą | mokinys | Soc. veikla → „Nauja soc. veikla“ / Redaguoti / Šalinti |
+| Registruoti / redaguoti / trinti naudotoją | administratorius | Naudotojai; laikinas slaptažodis išsiunčiamas el. paštu |
+| Kurti / redaguoti / trinti pamoką | administratorius | Tvarkaraštis → „Nauja pamoka“ arba paspausti pamoką |
+| Generuoti tvarkaraštį | administratorius | Tvarkaraštis → Generuoti tvarkaraštį |
+| Pranešti apie pažymius, soc. veiklos priminimų siuntimas | administratorius, automatiškai | Pagrindinis langas → „Pranešimai el. paštu“; taip pat vykdoma pagal grafiką (`server/src/uzduotys.js`) |
 
-Papildomai realizuota:
-- pažymio pranešimas mokiniui el. paštu (laiškas atsiranda mokinio pašto dėžutėje);
-- vidurkių skaičiavimas Pažymių lange.
+## Testai
 
-## Dažnos problemos
-
-- **`npm` nerastas** – Node.js neįdiegtas arba reikia perkrauti terminalą / kompiuterį po įdiegimo.
-- **Windows: „running scripts is disabled“ PowerShell'e** – naudok `start.bat` arba paleisk komandas per `cmd`.
-- **Linux: `./start.sh: Permission denied`** – paleisk `chmod +x start.sh` arba `bash start.sh`.
-- **Portas 5173 užimtas** – Vite pats paims kitą (pvz. 5174), adresas parodomas terminale.
+```bash
+npm test
+```
